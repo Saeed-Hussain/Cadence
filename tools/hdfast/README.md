@@ -66,7 +66,15 @@ The student runs in Swift's worker pool (see `swiftPool` in the engine).
    - The two halves run on separate threads, so consecutive pieces overlap.
    - A 100-sentence paragraph takes 36–40 s once warm.
    - A pool of whole HD-Fast workers was slower in the app; see `speakPool`.
-   - Still to do: public hosting and the blind A/B test against Cadence HD.
+7. `node tools/hdfast/abtest.js` builds the blind A/B test against Cadence HD:
+   - 20 held-out sentences, each in a different voice;
+   - each read by Kokoro whole and by HD-Fast, as A and B in random order;
+   - both trimmed alike and set to the same loudness.
+
+   Open `output/hdfast/abtest/index.html` to take it. Which one was HD-Fast is
+   shown only at the end, and `key.json` holds the answers.
+
+Still to do: public hosting.
 
 Run a job with `python -m kaggle kernels push -p tools/hdfast/kaggle/<job>`. This
 needs a Kaggle API token in `~/.kaggle/access_token`.
