@@ -51,5 +51,26 @@ What it says:
   - an ellipsis before a question mark ("me to...?" is heard as "META").
 - **Swift only** reads Roman numerals as letters ("World War I, I").
 
+## After the front-end fixes, 22 November 2026
+
+Changes, all tested in `packages/cadence/test/g2p.test.js`:
+- money with a scale letter or a decimal scale;
+- phone numbers read digit by digit;
+- web paths;
+- Roman numerals: counted after War, Chapter and Part, ordinal after names;
+- a bare hour with am/pm;
+- a stranded preposition or helping verb said in full at a phrase end.
+
+The phoneme error rate against eSpeak is 7.6% (it was 7.8%).
+
+| Engine | WER, held out | WER, hard | UTMOS |
+|---|---|---|---|
+| Swift | 5.3% → 5.0% | 12.4% → **10.8%** | 4.20 → 4.22 |
+| HD | 4.0% → 4.0% | 9.6% → **8.4%** | 4.31 → 4.31 |
+| HD-Fast | 3.9% → 3.8% | 9.9% → **9.0%** | 4.08 → 4.07 |
+
+Every misreading listed above is now heard as written. Scores of both runs are in
+`output/quality/1-baseline/` and `output/quality/2-front-end-fixes/`.
+
 Some errors are the scorer's, not the voice's: "-5°C" written against "minus 5
 degrees Celsius" heard, Irish names, and dialect spellings ("partic'lar").

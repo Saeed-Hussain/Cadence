@@ -94,7 +94,35 @@ const SPOKEN = [
 
 /** How the end of a web address is said: words where people say a word, letters where they spell. */
 const TLD = { com: 'com', org: 'org', net: 'net', gov: 'gov', app: 'app', dev: 'dev', info: 'info', co: 'co', me: 'me', so: 'so', biz: 'biz', xyz: 'X Y Z' };
-const WEB = /\b((?:[A-Za-z0-9-]+\.)+)(com|org|net|io|ai|dev|app|co|uk|us|edu|gov|me|tv|ly|so|xyz|info|biz|pk|in|de|fr|ca|au)\b(?![.\w-]*\w)/gi;
+const TLDS = 'com|org|net|io|ai|dev|app|co|uk|us|edu|gov|me|tv|ly|so|xyz|info|biz|pk|in|de|fr|ca|au';
+const WEB = new RegExp(`\\b((?:[A-Za-z0-9-]+\\.)+)(${TLDS})\\b(?![.\\w-]*\\w)`, 'gi');
+/** A path after a web address: cadence.ai/docs/start → cadence.ai slash docs slash start. */
+const WEB_PATH = new RegExp(`\\b((?:[A-Za-z0-9-]+\\.)+(?:${TLDS}))((?:/[\\w-]+)+)/?`, 'gi');
+
+/** Phone numbers, read digit by digit in groups: (555) 123-4567, 555-0142. */
+const PHONE = /(?:\((\d{3})\)\s?|\b(\d{3})[-. ])(\d{3})[-. ](\d{4})\b|\b(\d{3})-(\d{4})\b/g;
+const phoneDigits = (/** @type {string} */ g) => [...g].map((d) => (d === '0' ? 'oh' : ONES[+d])).join(' ');
+
+/** Roman numerals counted as numbers after these words: World War II, Chapter IV, Type 2. */
+const ROMAN_COUNT = /\b(War|Chapter|Part|Volume|Act|Book|Phase|Stage|Level|Type|Class|Grade|Section|Article|Episode|Season|Round|Bowl|Apollo|Mark|Series|Generation|Psalm|Canto)\s+([IVXL]{1,7})\b(?!['\w])/g;
+/** After a name they are ordinals: Elizabeth II → Elizabeth the second. Two letters at least: "I" is a word. */
+const ROMAN_REGNAL = /\b([A-Z][a-z]+)\s+(II|III|IV|VI|VII|VIII|IX|XI|XII|XIII|XIV|XV|XVI|XVII|XVIII|XIX|XX|XXI)\b(?!['\w])/g;
+/** Capitalised words that are not names, so never take a regnal number: "The IV drip". */
+const NOT_NAMES = new Set(['The', 'A', 'An', 'This', 'That', 'These', 'Those', 'My', 'Your', 'His', 'Her', 'Our', 'Their', 'Its', 'In', 'On', 'At', 'By', 'For', 'With', 'From', 'To', 'Of', 'And', 'Or', 'But', 'No', 'An']);
+function romanValue(/** @type {string} */ r) {
+  const v = { I: 1, V: 5, X: 10, L: 50 };
+  let n = 0;
+  for (let i = 0; i < r.length; i++) {
+    const a = v[/** @type {keyof typeof v} */ (r[i])];
+    const b = v[/** @type {keyof typeof v} */ (r[i + 1])] ?? 0;
+    n += a < b ? -a : a;
+  }
+  return n;
+}
+
+/** Amounts with a scale letter: $450k, £2.5m, $3bn. */
+const MONEY_SCALE = /([$£€])\s?(\d[\d,]*)(?:\.(\d+))?(k|K|m|M|mn|bn|B)\b/g;
+const SCALE_LETTER = { k: 'thousand', K: 'thousand', m: 'million', M: 'million', mn: 'million', bn: 'billion', B: 'billion' };
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -121,12 +149,17 @@ export function normalize(text) {
   for (const [re, to] of SPOKEN) s = s.replace(re, /** @type {string} */ (to));
   // Web addresses: "https://www.cadence.ai" → "W W W dot cadence dot AI".
   s = s.replace(/\bhttps?:\/\//gi, '').replace(/\bwww\./gi, 'W W W dot ')
+    .replace(WEB_PATH, (_, domain, path) => `${domain} ${path.split('/').filter(Boolean).map((p) => `slash ${p.replace(/[-_]/g, ' ')}`).join(' ')}`)
     .replace(WEB, (_, name, tld) => {
       const lower = tld.toLowerCase();
       return `${name.split('.').filter(Boolean).join(' dot ')} dot ${TLD[/** @type {keyof typeof TLD} */ (lower)] ?? lower.toUpperCase()}`;
     });
   for (const [re, to] of ABBREVIATIONS) s = s.replace(re, /** @type {string} */ (to));
   s = s
+    .replace(ROMAN_COUNT, (whole, w, r) => { const n = romanValue(r); return n > 0 && n <= 99 ? `${w} ${numberWords(n)}` : whole; })
+    .replace(ROMAN_REGNAL, (whole, name, r) => (NOT_NAMES.has(name) ? whole : `${name} the ${ordinalWords(romanValue(r))}`))
+    // Phone numbers, before ranges claim "555-0142".
+    .replace(PHONE, (_, area, a, b, c, d, e) => (d ? `${phoneDigits(d)}, ${phoneDigits(e)}` : `${phoneDigits(area ?? a)}, ${phoneDigits(b)}, ${phoneDigits(c)}`))
     // Dates, month first as Americans write them (day first when it must be): 03/04/2025.
     .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/g, (whole, a, b, y) => {
       let [m, d] = [Number(a), Number(b)];
@@ -144,11 +177,12 @@ export function normalize(text) {
     .replace(/\b(\d+(?:\.\d+)?)x\b/gi, '$1 times')
     .replace(/\b([A-Z]{1,3})(\d+)\b/g, '$1 $2')
     .replace(/\b(\d+)([KGD])\b/g, '$1 $2')
-    // Money: $1,250.50, £3, €20.
+    // Money: $1,250.50, £3, €20, £3.5 million, $450k.
+    .replace(MONEY_SCALE, (_, cur, whole, frac, letter) => `${decimalWords(whole, frac)} ${SCALE_LETTER[/** @type {keyof typeof SCALE_LETTER} */ (letter)]} ${CURRENCY[/** @type {keyof typeof CURRENCY} */ (cur)][1]}`)
     .replace(/([$£€])\s?(\d[\d,]*)(?:\.(\d{1,2}))?(\s?(?:thousand|million|billion|trillion))?\b/g, (_, cur, whole, cents, scale) => {
       const [one, many, cOne, cMany] = CURRENCY[/** @type {keyof typeof CURRENCY} */ (cur)];
       const n = Number(whole.replace(/,/g, ''));
-      if (scale) return `${numberWords(n)}${scale} ${many}`;
+      if (scale) return `${decimalWords(whole, cents)}${scale} ${many}`;
       let out = `${numberWords(n)} ${n === 1 ? one : many}`;
       const c = cents ? Number(cents.padEnd(2, '0')) : 0;
       if (c) out += ` and ${numberWords(c)} ${c === 1 ? cOne : cMany}`;
@@ -157,6 +191,8 @@ export function normalize(text) {
     // Times: 7:45, 7:05, 7:00, with am/pm.
     .replace(/\b(\d{1,2}):(\d{2})\s?([ap])\.?m\.?\b/gi, (_, h, m, ap) => `${timeWords(+h, +m)} ${ap.toLowerCase() === 'a' ? 'AM' : 'PM'}`)
     .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => timeWords(+h, +m))
+    // An hour alone: 11 am, 4pm, 7 p.m.
+    .replace(/\b(\d{1,2})\s?([ap])\.?m\.?(?=\W|$)/gi, (_, h, ap) => `${numberWords(+h)} ${ap.toLowerCase() === 'a' ? 'AM' : 'PM'}`)
     // Ordinals: 1st, 22nd, 3rd, 4th.
     .replace(/\b(\d+)(st|nd|rd|th)\b/gi, (_, n) => ordinalWords(Number(n)))
     // Percentages.
@@ -618,6 +654,9 @@ const WEAK = {
   so: 'soʊ', if: 'ɪf', than: 'ðɐn', then: 'ðɛn', there: 'ðɛɹ', this: 'ðɪs', these: 'ðiːz', those: 'ðoʊz', am: 'æm',
 };
 
+/** Weak words said in full when they end a phrase. */
+const STRANDED = new Set(['to', 'of', 'at', 'for', 'from', 'with', 'as', 'than', 'can', 'could', 'would', 'will', 'was', 'were', 'has', 'have', 'had', 'do', 'does', 'am', 'are', 'is', 'been', 'be']);
+
 /**
  * ARPAbet to IPA the way eSpeak NG writes American English.
  *
@@ -683,10 +722,13 @@ function toBritish(ipa) {
  */
 export function phonemizeSync(text, { dialect = 'us' } = {}) {
   const words = text.split(/[^A-Za-z0-9'_\-]+/).flatMap((w) => w.split('-')).filter((w) => /[A-Za-z]/.test(w));
-  const ipa = words.map((w) => {
+  const ipa = words.map((w, i) => {
     const lower = w.toLowerCase();
-    // Weak forms are for words, not initialisms: "US" is not "us".
-    const weak = words.length > 1 && !/^[A-Z]{2,}$/.test(w) ? WEAK[/** @type {keyof typeof WEAK} */ (lower)] : undefined;
+    // Weak forms are for words, not initialisms: "US" is not "us". A
+    // preposition or helping verb left last before a pause is said in full:
+    // "compare me to?" is "to", not "tə"; "yes, I can". Pronouns stay light.
+    const stranded = i === words.length - 1 && STRANDED.has(lower);
+    const weak = words.length > 1 && !stranded && !/^[A-Z]{2,}$/.test(w) ? WEAK[/** @type {keyof typeof WEAK} */ (lower)] : undefined;
     return weak ?? toIpa(wordPhones(w));
   }).join(' ');
   return dialect === 'gb' ? ipa.split(' ').map(toBritish).join(' ') : ipa;
