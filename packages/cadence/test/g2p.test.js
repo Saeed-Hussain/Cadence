@@ -78,6 +78,23 @@ test('dates, fractions, degrees, multipliers, codes and web addresses become wor
   assert.equal(normalize('Bring pens, paper, etc. Then sit.'), 'Bring pens, paper, et cetera. Then sit.');
 });
 
+test('what the quality run found misread now reads as written (tools/quality)', async () => {
+  assert.equal(normalize('a house for $450k'), 'a house for four hundred fifty thousand dollars');
+  assert.equal(normalize('£3.5 million'), 'three point five million pounds');
+  assert.equal(normalize('$2.5m and €3bn'), 'two point five million dollars and three billion euros');
+  assert.equal(normalize('Call 555-0142'), 'Call five five five, oh one four two');
+  assert.equal(normalize('(555) 123-4567'), 'five five five, one two three, four five six seven');
+  assert.equal(normalize('pages 100-200'), 'pages one hundred to two hundred');
+  assert.equal(normalize('cadence.ai/docs'), 'cadence dot AI slash docs');
+  assert.equal(normalize('World War II and Elizabeth II'), 'World War two and Elizabeth the second');
+  assert.equal(normalize('Henry VIII, Chapter IV, Part I'), 'Henry the eighth, Chapter four, Part one');
+  assert.equal(normalize('The IV drip'), 'The IV drip');
+  assert.equal(normalize('at 11 am'), 'at eleven AM');
+  // The last word before a pause is said in full, not reduced.
+  assert.match(kokoroPhonemes('How can you compare me to...?', 'a'), /tˈuː\.\.\.\?$/);
+  assert.match(kokoroPhonemes('Go to bed.', 'a'), /^ɡˈoʊ tə /);
+});
+
 test('words spelled alike are said the way their sentence means', async () => {
   assert.equal(await phonemize('Yesterday I read it'), 'jˈɛstɚdˌeɪ aɪ ɹˈɛd ɪt');
   assert.equal(await phonemize('I will read it'), 'aɪ wɪl ɹˈiːd ɪt');
