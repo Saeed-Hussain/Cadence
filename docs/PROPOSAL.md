@@ -283,8 +283,10 @@ All on the reference machine, a Ryzen 5 7430U, in November and December 2026.
    copyleft.
 7. **Weights are served by the app when it can** (21 October 2026): downloaded once to disk at
    build time and served from `/models/`, with the internet as the fallback.
-8. **Threads follow the hardware** (21 October 2026): one below eight logical cores, half of
-   them above — 2× faster than one thread on a six-core machine.
+8. **Threads follow the hardware** (21 October 2026; revised 5 December 2026): every
+   logical core. Measured on 12, 4 and 2 cores of the reference machine, more threads
+   were faster at every size: 0.30 → 0.19 RTF for Swift on two cores with
+   hyperthreading.
 9. **The interface steps aside while speech generates** (21 October 2026): the ambient
    animation pauses; the player redraws only when what it shows changes.
 10. **Free resources only** (2 November 2026): training on Kaggle's free GPUs, nothing
