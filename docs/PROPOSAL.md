@@ -131,7 +131,7 @@ the engine is reliable.
 
 | # | MVP item | Status |
 |---|---|---|
-| 1 | **One reliable speech model** | Chosen: Piper LibriTTS-R (§10). M1 built; reliable in the app on a second machine, reference numbers pending (§8) |
+| 1 | **One reliable speech model** | Piper LibriTTS-R (Swift, §10), reliable in the app on the reference machine; HD-Fast as the quality path (§10.2) |
 | 2 | **A working local inference engine** | Working in a Web Worker, streaming, cached |
 | 3 | **A browser playground** | Built — wider than the MVP needs (see below) |
 | 4 | **A simple JavaScript SDK** | `@cadence/engine` for the browser and Node, typed, documented, with examples |
@@ -158,10 +158,10 @@ published, not when the code exists.
 | Milestone | Done means | Status |
 |---|---|---|
 | **M0 — Measure and choose** | Real-time factor of every candidate measured on the reference machine; model chosen by the numbers | **Done** 3 Oct 2026 |
-| **M1 — Reliable engine** | In the real app, the fast model is within 15% of the standalone browser number; streams with no gaps; works offline after first load; recovers from a failed download | **Built, awaiting reference numbers.** On a Ryzen 5 7430U (6 cores): in-app RTF 0.093, first audio 451 ms, 0 gaps in every run, offline check passing, within 15% of the standalone page. On the i5-4310U it was RTF 2.96 against 0.448 before the fix; `npm run bench:app` and `npm run check:offline` there close it |
+| **M1 — Reliable engine** | In the real app, the fast model is within 15% of the standalone browser number; streams with no gaps; works offline after first load; recovers from a failed download | **Done** on the reference machine, a Ryzen 5 7430U (6 cores, 7.4 GB): in-app RTF 0.093, first audio about 300 ms, 0 gaps in every run, offline check passing, within 15% of the standalone page. A 100-sentence paragraph in 23–26 s with Swift, 36–40 s with HD-Fast. The i5-4310U the early numbers came from is no longer available; weaker machines are simulated by CPU throttling (§9) |
 | **M2 — SDK** | `@cadence/engine` packaged with a documented API and types; a working example in a few lines; a Node path on the native runtime | **Done** 21 Oct 2026 |
 | **M3 — Licensing and documentation** | LICENSE; third-party notices; the phonemiser licence resolved; a getting-started guide | **Done** 24 Oct 2026 — Apache-2.0; eSpeak NG replaced by Cadence's own front end (7.8% phoneme error rate against it) |
-| **M4 — Benchmarks against alternatives** | Speed, first audio, size, memory and a defined quality measure, against plain Piper, Kokoro.js, the browser's built-in speech and at least one cloud API, on three hardware tiers | Not started |
+| **M4 — Benchmarks against alternatives** | Speed, first audio, size, memory and a defined quality measure, against plain Piper, Kokoro.js, the browser's built-in speech and a cloud API where a free tier allows, on three hardware tiers | Quality measure defined and running (Whisper word error rate and UTMOS, `tools/quality`); the comparison is not started. Tiers: the reference machine, and the same machine throttled 2× and 4× |
 | **After the MVP** | Specialised convolution kernels for the measured hot path; WebGPU; consent-based voice customisation; desktop and mobile; Cadence's own weights | — |
 
 ---
@@ -171,9 +171,9 @@ published, not when the code exists.
 | Risk | Severity | Response |
 |---|---|---|
 | **Open-source alternatives are already good enough** | **High — the primary risk** | Prove a measured advantage (§4.1) or say so. M4 exists to compare honestly, losses included. |
-| **The interface costs more than the model** | High | Measured: on the reference machine the glass interface's animations made generation about 3× slower (RTF 2.96 → 1.02 with motion reduced). Even then the app is 2.3× slower than the standalone page. M1 finds and removes the rest; the interface must get out of the engine's way while it speaks. |
+| **The interface costs more than the model** | **Resolved** | Measured on the i5-4310U: the glass interface's animations made generation about 3× slower. The interface now steps aside while speech generates (§12), and the app is within 15% of the standalone page (M1). |
 | **The phonemiser's licence** | **Resolved** | eSpeak NG (GPL-3.0) was replaced by Cadence's own front end: CMUdict (BSD 2-clause), word-structure rules and letter-to-sound rules, producing the IPA both models were trained on. eSpeak stays only as a development reference. Remaining risk is quality on unusual words; `npm run g2p:compare` measures it. |
-| **One reference machine** | Medium | Every number so far is from one laptop. M4 adds at least two more tiers before any public performance claim. |
+| **One reference machine** | Medium | Every number is from one laptop, and no other is available. M4 simulates two weaker tiers on it with CPU throttling and fewer threads, and every simulated number says so. A public performance claim names the machine it was measured on. |
 | **The fast model does not run on WebGPU** | Medium | Measured: an unsupported integer operation. CPU WebAssembly is the path; WebGPU waits for kernels or a converted model. |
 | **First use needs a download** | Medium | The demo's "Wi-Fi off" assumes the weights are present. The SDK must offer bundling or pre-caching, and the docs must say so plainly. |
 | **Voice quality is uneven across speakers** | Medium | Curation is real work with a rejection rate: a smaller set of good, named voices beats 904 numbered ones. |
@@ -204,6 +204,25 @@ Measured on the reference machine; every number in `docs/BENCHMARKS.md`.
   machine — slower than real time there, real time on faster hardware.
 - **Not chosen:** Piper Lessac low and medium (as fast, one voice each), Piper Lessac
   high (0.91, too close to real time), Kokoro in int8 (2.87, the slowest format measured).
+
+These M0 numbers were measured on an i5-4310U (2 cores). The reference machine since is a
+Ryzen 5 7430U.
+
+**HD-Fast (November 2026): Kokoro's quality at Swift's speed.**
+- Kokoro's decoder took 94% of its time. HD-Fast keeps Kokoro's front half (reading,
+  pacing, pitch and voice). In place of the decoder it uses a 12M-parameter network,
+  trained on Kaggle's free GPUs to predict the spectrogram Kokoro would make, and the
+  pretrained Vocos to turn that into sound (`tools/hdfast`).
+- In the app: RTF 0.15 (Kokoro whole: 0.9–1.6), first audio under 0.5 s, download
+  150 MB instead of 326.
+- In a blind A/B test of 20 pairs, the listener heard no difference. Whisper's word
+  error rate is the same (4.6% against 4.7%). UTMOS is 0.2 lower (4.07 against 4.31):
+  that is the remaining gap.
+
+**Languages (December 2026).** HD speaks Spanish, French, Hindi, Italian, Brazilian
+Portuguese, Japanese and Mandarin with Kokoro's own voices, and Urdu with its Hindi
+voices. A small network trained on Kokoro's own phonemiser's output turns each
+language's text into phonemes in the browser.
 
 In the browser, one WebAssembly thread was faster than two or four on the two-core
 machine. ONNX Runtime's profiler puts 82% of the browser time in convolution — 70%
@@ -237,13 +256,15 @@ number, measured on the reference machine first:
 
 | Metric | Target | Today |
 |---|---|---|
-| Real-time factor, in the app, browser | < 0.3 | 2.96 (1.02 with motion reduced) |
-| Real-time factor, standalone browser | < 0.3 | 0.448 |
-| First audio, in the app | < 500 ms | 16.1 s (3.2 s with motion reduced) |
-| Fast model download | < 100 MB | 79 MB |
-| Peak memory | < 500 MB | 450 MB natively; browser not yet measured |
-| Integration | Speech in a few lines of code | No public SDK yet |
-| Quality | A defined listening-test score against the alternatives | Not yet defined |
+| Real-time factor, in the app, browser | < 0.3 | Swift 0.093, HD-Fast 0.15 |
+| Real-time factor, standalone browser | < 0.3 | Swift 0.137, HD-Fast 0.095 (one sentence at a time, 12 threads) |
+| First audio, in the app | < 500 ms | Swift about 300 ms, HD-Fast 0.3–0.6 s |
+| Fast model download | < 100 MB | 79 MB (HD-Fast: 150 MB) |
+| Peak memory | < 500 MB | 450 MB natively; Chrome holds about 700–830 MB with HD-Fast in use |
+| Integration | Speech in a few lines of code | `@cadence/engine` for the browser and Node (M2) |
+| Quality | A defined listening-test score against the alternatives | Defined: Whisper word error rate and UTMOS on 130 sentences (`tools/quality`). Swift 5.9% and 4.22, HD 4.7% and 4.31, HD-Fast 4.6% and 4.07 |
+
+All on the reference machine, a Ryzen 5 7430U, in November and December 2026.
 
 ---
 
@@ -266,8 +287,14 @@ number, measured on the reference machine first:
    them above — 2× faster than one thread on a six-core machine.
 9. **The interface steps aside while speech generates** (21 October 2026): the ambient
    animation pauses; the player redraws only when what it shows changes.
+10. **Free resources only** (2 November 2026): training on Kaggle's free GPUs, nothing
+    paid for hosting or APIs.
+11. **HD runs as HD-Fast** (4 November 2026), after the blind test; Kokoro whole stays
+    behind `?hd=whole`.
+12. **One reference machine** (17 November 2026): the Ryzen 5 7430U; weaker tiers are
+    simulated on it.
+13. **HD speaks eight more languages, Urdu among them** (1 December 2026).
 
 ### Open
 
-1. **Languages at launch** — English only is defensible for the MVP.
-2. **Which competitors and which hardware tiers** M4 measures against.
+1. **Which competitors** M4 measures against: plain Piper, Kokoro.js and the browser's built-in speech are set; which cloud API depends on a free tier.
