@@ -18,5 +18,11 @@ export const HD_BYTES = 325_532_232;
  * decoder in 8 bits (tools/hdfast). Served by the app itself from
  * `modelPaths`; where they are not, HD runs Kokoro whole.
  */
-export const HDFAST_FILES = /** @type {const} */ ({ front: 'hdfast/kokoro-front.onnx', back: 'hdfast/hdfast-back-q8.onnx' });
+export const HDFAST_FILES = /** @type {const} */ ({
+  front: 'hdfast/kokoro-front.onnx',
+  back: 'hdfast/hdfast-back-q8.onnx',
+  // The G2P for languages besides English (lang.js), from the same place.
+  g2p: 'hdfast/g2p-intl.onnx',
+  g2pMeta: 'hdfast/g2p-intl.json',
+});
 export const HDFAST_BYTES = { front: 112_061_428, back: 37_917_741 };

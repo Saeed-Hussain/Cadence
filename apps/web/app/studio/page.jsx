@@ -231,6 +231,7 @@ function BlockRow({ block, focused, busy, done, onFocus, onChange, onPlay, onIns
         id={`t-${block.id}`}
         value={block.text}
         placeholder="Write a paragraph…"
+        dir="auto"
         rows={1}
         onFocus={onFocus}
         onChange={(e) => onChange({ text: e.target.value })}

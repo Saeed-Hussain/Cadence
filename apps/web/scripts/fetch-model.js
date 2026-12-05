@@ -51,3 +51,16 @@ if (files.every((f) => existsSync(join(FAST, f)))) {
   }
   console.log('HD-Fast ready in public/models/hdfast/');
 }
+
+// The G2P for languages besides English (tools/g2p/kaggle/intl), where it has
+// been built: without it, HD speaks English only.
+const intlFiles = ['g2p-intl.onnx', 'g2p-intl.json'];
+if (intlFiles.every((f) => existsSync(join(FAST, f)))) {
+  await mkdir(join(OUT, 'hdfast'), { recursive: true });
+  for (const f of intlFiles) {
+    const src = join(FAST, f);
+    const dst = join(OUT, 'hdfast', f);
+    if (!existsSync(dst) || (await stat(dst)).size !== (await stat(src)).size) await copyFile(src, dst);
+  }
+  console.log('Languages ready in public/models/hdfast/');
+}

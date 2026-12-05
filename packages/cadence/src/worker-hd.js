@@ -11,6 +11,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { CACHE, download, forget, isCached } from './download.js';
 import { loadKokoro } from './kokoro.js';
+import { loadIntlG2P } from './lang.js';
 import { HD_BYTES, HD_MODEL, HDFAST_BYTES, HDFAST_FILES } from './weights.js';
 
 /** @type {ReturnType<typeof loadKokoro> | null} */
@@ -85,6 +86,31 @@ async function backThread(model, threads, wasmPaths) {
 }
 
 /**
+ * The G2P for languages besides English (lang.js), fetched from where the
+ * app serves it and loaded the first time such a voice speaks, then kept.
+ * Undefined where the app serves no models: HD then speaks English only.
+ *
+ * @type {(() => Promise<Awaited<ReturnType<typeof loadIntlG2P>>>) | undefined}
+ */
+let intl;
+function intlFrom(/** @type {string} */ modelPaths) {
+  /** @type {ReturnType<typeof loadIntlG2P> | null} */
+  let loaded = null;
+  return () => {
+    loaded ??= (async () => {
+      const files = await Promise.all([
+        download(new URL(HDFAST_FILES.g2p, modelPaths).href, { tries: 2 }),
+        download(new URL(HDFAST_FILES.g2pMeta, modelPaths).href, { tries: 2 }),
+      ]).catch(() => { throw new Error('This voice\'s language is not installed yet: the app does not serve its language files (hdfast/g2p-intl).'); });
+      const [model, meta] = [files[0], JSON.parse(new TextDecoder().decode(files[1]))];
+      return loadIntlG2P({ ort, model, meta });
+    })();
+    loaded.catch(() => { loaded = null; });
+    return loaded;
+  };
+}
+
+/**
  * @param {{front: string, back: string}} urls @param {(p: number, phase: string) => void} progress
  * @param {number} threads @param {string} wasmPaths
  */
@@ -101,9 +127,9 @@ async function loadFast(urls, progress, threads, wasmPaths) {
   try {
     // With the threads to share, the back half gets a thread of its own and
     // half of them, so the two halves of consecutive pieces overlap.
-    if (threads < 4) return await loadKokoro({ ort, fast: { front, back } });
+    if (threads < 4) return await loadKokoro({ ort, intl, fast: { front, back } });
     ort.env.wasm.numThreads = Math.ceil(threads / 2);
-    return await loadKokoro({ ort, fast: { front, back: await backThread(back, threads - Math.ceil(threads / 2), wasmPaths) } });
+    return await loadKokoro({ ort, intl, fast: { front, back: await backThread(back, threads - Math.ceil(threads / 2), wasmPaths) } });
   } catch (e) {
     // Damaged on this device: fetched again next time.
     await forget(urls.front); await forget(urls.back);
@@ -117,6 +143,7 @@ self.onmessage = (/** @type {MessageEvent} */ { data }) => {
       ort.env.logLevel = 'error';
       ort.env.wasm.numThreads = data.threads ?? 1;
       ort.env.wasm.wasmPaths = data.wasmPaths;
+      intl = data.modelPaths ? intlFrom(data.modelPaths) : undefined;
       const progress = (/** @type {number} */ p, /** @type {string} */ phase) => self.postMessage({ type: 'progress', progress: p, phase });
       const fast = data.fast ? await fastFiles(data.modelPaths) : null;
       if (fast) {
@@ -135,7 +162,7 @@ self.onmessage = (/** @type {MessageEvent} */ { data }) => {
         });
         progress(0.98, 'init');
         try {
-          const kokoro = await loadKokoro({ ort, model });
+          const kokoro = await loadKokoro({ ort, intl, model });
           if (old) {
             // Keep it where Cadence looks next time, and free the old cache.
             try { await (await caches.open(CACHE)).put(HD_MODEL, new Response(model.slice())); await caches.delete('transformers-cache'); } catch { /* kept where it was */ }

@@ -27,6 +27,7 @@ export default function Voices() {
   const [q, setQ] = useState('');
   const [gender, setGender] = useState('');
   const [accent, setAccent] = useState('');
+  const [language, setLanguage] = useState('');
   const [model, setModel] = useState('');
   const [pace, setPace] = useState('');
   const [collection, setCollection] = useState('');
@@ -54,11 +55,12 @@ export default function Voices() {
     return pool.filter((v) =>
       (!gender || v.gender === gender) &&
       (!accent || v.accent === accent) &&
+      (!language || v.language === language) &&
       (!model || v.model === model) &&
       (!pace || v.tags.includes(pace)) &&
       (!col || col.pick(v)) &&
       (!needle || `${v.name} ${v.description} ${v.tags.join(' ')} ${v.accent}`.toLowerCase().includes(needle)));
-  }, [voices, favorites, scope, q, gender, accent, model, pace, collection]);
+  }, [voices, favorites, scope, q, gender, accent, language, model, pace, collection]);
 
   useEffect(() => setShown(PAGE), [list]);
 
@@ -73,8 +75,8 @@ export default function Voices() {
     return () => io.disconnect();
   }, [list]);
 
-  const filtered = gender || accent || model || pace || collection || q;
-  const clear = () => { setGender(''); setAccent(''); setModel(''); setPace(''); setCollection(''); setQ(''); };
+  const filtered = gender || accent || language || model || pace || collection || q;
+  const clear = () => { setGender(''); setAccent(''); setLanguage(''); setModel(''); setPace(''); setCollection(''); setQ(''); };
   const swiftCount = VOICES.filter((v) => v.model === 'swift').length;
 
   return (
@@ -143,6 +145,7 @@ export default function Voices() {
           {!q && <kbd>/</kbd>}
         </div>
         <FilterSelect label="Gender" value={gender} onChange={setGender} options={FACETS.gender} format={cap} />
+        <FilterSelect label="Language" value={language} onChange={setLanguage} options={FACETS.language} />
         <FilterSelect label="Accent" value={accent} onChange={setAccent} options={FACETS.accent} />
         <FilterSelect label="Model" value={model} onChange={setModel} options={FACETS.model} format={(m) => (m === 'hd' ? 'HD' : 'Swift')} />
         <FilterSelect label="Pace" value={pace} onChange={setPace} options={FACETS.pace} format={cap} />

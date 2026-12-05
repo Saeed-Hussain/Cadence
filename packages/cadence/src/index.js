@@ -16,10 +16,12 @@
 import { estimatePitch } from './dsp.js';
 import { isCached } from './download.js';
 import { HD_PIECES, chunks as planPieces } from './piper.js';
-import { PREVIEW_TEXT, VOICES, matchPitch } from './voices.js';
+import { normalizeIn } from './lang.js';
+import { VOICES, matchPitch, previewText } from './voices.js';
 import { HD_MODEL, HDFAST_FILES, SWIFT_FILES } from './weights.js';
 
-export { FACETS, PREVIEW_TEXT, VOICES, matchPitch } from './voices.js';
+export { FACETS, PREVIEW_TEXT, VOICES, matchPitch, previewText } from './voices.js';
+export { LANGUAGES } from './lang.js';
 export { encodeWav } from './wav.js';
 export { estimatePitch } from './dsp.js';
 export { chunks } from './piper.js';
@@ -304,7 +306,7 @@ export function createEngine({ wasmPaths = '/ort/', modelPaths = '/models/', thr
       if (id === 'hd') {
         if (await isCached(HD_MODEL)) return true;
         if (!modelPaths) return false;
-        const fast = await Promise.all(Object.values(HDFAST_FILES).map((f) => isCached(new URL(f, new URL(modelPaths, location.href)).href)));
+        const fast = await Promise.all([HDFAST_FILES.front, HDFAST_FILES.back].map((f) => isCached(new URL(f, new URL(modelPaths, location.href)).href)));
         return fast.every(Boolean);
       }
       const hits = await Promise.all(SWIFT_FILES.map(isCached));
@@ -348,7 +350,7 @@ export function createEngine({ wasmPaths = '/ort/', modelPaths = '/models/', thr
             const hit = await cache.match(key);
             if (hit) return new Float32Array(await hit.arrayBuffer());
           } catch { /* no cache */ }
-          const r = await engine.synthesize({ text: PREVIEW_TEXT, voice, signal });
+          const r = await engine.synthesize({ text: previewText(voice), voice, signal });
           if (!r) throw new DOMException('cancelled', 'AbortError');
           try { await cache?.put(key, new Response(r.samples.slice().buffer)); } catch { /* not kept */ }
           return r.samples;
@@ -501,7 +503,9 @@ export function createEngine({ wasmPaths = '/ort/', modelPaths = '/models/', thr
     // Ryzen 5 7430U) was 12% faster in a bare page but slower in the app,
     // RTF 0.22–0.31 against 0.15–0.16: each holds about 600 MB.
     const workers = () => (swift ? [cpu, ...cpuHelpers, helper.worker] : [cpu]);
-    const pieces = swift ? planPieces(text) : planPieces(text, HD_PIECES);
+    // Another language than English: its own number rules, before the pieces are planned.
+    const english = swift || voice.lang === 'a' || voice.lang === 'b';
+    const pieces = swift ? planPieces(text) : planPieces(text, english ? HD_PIECES : { ...HD_PIECES, normalize: (t) => normalizeIn(t, /** @type {any} */ (voice.lang)) });
     const what = swift ? { speaker: voice.speaker } : { voice: { lang: voice.lang, mix: voice.mix } };
     const mainThreads = swift ? cpuWorkerThreads : threads ?? swiftThreads();
     const id = nextId++;
@@ -602,7 +606,9 @@ function resolveVoice(voice) {
 
 /** Previews are keyed by what the voice is, so a changed voice gets a new one. */
 function previewKey(/** @type {Voice} */ voice) {
-  const what = voice.model === 'swift' ? `swift-${voice.speaker}` : `hd-${voice.mix.map(([n, w]) => `${n}${w}`).join('-')}`;
+  // The language too, where it is not English: Urdu's voices are Hindi's embeddings.
+  const lang = voice.lang && voice.lang !== 'a' && voice.lang !== 'b' ? `${voice.lang}-` : '';
+  const what = voice.model === 'swift' ? `swift-${voice.speaker}` : `hd-${lang}${voice.mix.map(([n, w]) => `${n}${w}`).join('-')}`;
   return `https://cadence.local/preview/v2/${what}`;
 }
 
