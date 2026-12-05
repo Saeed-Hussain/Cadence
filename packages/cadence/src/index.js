@@ -70,18 +70,21 @@ export function cpuThreads() {
 }
 
 /**
- * WebAssembly threads, for both models, by measurement of Swift:
- *   i5-4310U, 2 cores / 4 threads: 1 thread fastest (RTF 0.448; more were slower).
- *   Ryzen 5 7430U, 6 cores / 12 threads, three alternating rounds
- *   (tools/bench/pool): 12 threads RTF 0.105, 6 threads 0.118, 1 thread 0.27.
- * So one thread below eight logical cores, otherwise all of them, capped at
+ * WebAssembly threads, for both models: every logical core, capped at
  * sixteen. This is HD's count, and Swift's when it has no pool (`swiftPool`).
+ * Measured in the app on a Ryzen 5 7430U, Chrome pinned to fewer cores and
+ * told it has that many (tools/bench/tiers.js), RTF Swift / HD-Fast:
+ *   12 cores' threads   12 threads 0.107 / 0.155
+ *   4 cores             1 thread 0.32 / 0.31, 4 threads 0.12–0.19 / 0.18–0.21
+ *   2 cores, 2 each     1 thread 0.31 / 0.32, 4 threads 0.19 / 0.20
+ *   2 cores             1 thread 0.30 / 0.32, 2 threads 0.23 / 0.23
+ * An i5-4310U (2 cores / 4 threads) had once measured 1 thread fastest, on an
+ * older ONNX Runtime; on this one, more threads win at every size measured.
  * Threads need cross-origin isolation; without it there is only one.
  */
 export function swiftThreads() {
   if (typeof globalThis.crossOriginIsolated !== 'undefined' && !globalThis.crossOriginIsolated) return 1;
-  const logical = cpuThreads();
-  return logical >= 8 ? Math.min(16, logical) : 1;
+  return Math.max(1, Math.min(16, cpuThreads()));
 }
 
 /**

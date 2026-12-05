@@ -26,7 +26,8 @@ pass `onChunk` — each piece arrives in order and can be scheduled end to end
 
 For multi-threaded WebAssembly, serve the page cross-origin isolated
 (`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: credentialless`).
-One thread is the default; on two-core machines it measured fastest.
+Isolated, the engine uses a thread for every logical core: measured on 12, 4 and 2 cores,
+more threads were faster at every size. Without isolation there is one.
 
 ## In Node
 
