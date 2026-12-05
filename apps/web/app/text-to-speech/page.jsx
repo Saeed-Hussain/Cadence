@@ -78,6 +78,7 @@ export default function TextToSpeech() {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={onKey}
               aria-label="Text to speak"
+              dir="auto"
               spellCheck
             />
             {!text && (

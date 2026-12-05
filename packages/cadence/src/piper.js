@@ -97,7 +97,9 @@ export async function loadPiper({ ort, model, config, sessionOptions = {} }) {
  * @param {string} text
  */
 export function sentences(text) {
-  return (text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
+  // Full stops and question marks of every script Cadence reads: Devanagari's
+  // danda, Urdu's full stop and question mark, and the CJK full-width ones.
+  return (text.match(/[^.!?।॥۔؟。！？]+[.!?।॥۔؟。！？]+["')\]」』）]*|[^.!?।॥۔؟。！？]+$/g) ?? [text]).map((s) => s.trim()).filter(Boolean);
 }
 
 /**
@@ -117,16 +119,18 @@ export function sentences(text) {
  * between words only when it runs past `max` with no punctuation at all.
  *
  * @param {string} text
- * @param {{first?: number, growth?: number, max?: number}} [options]  caps, in characters
+ * @param {{first?: number, growth?: number, max?: number, normalize?: (text: string) => string}} [options]
+ *   caps, in characters; normalize: written text to speakable words, English's by default
  */
-export function chunks(text, { first = 60, growth = 1.6, max = 260 } = {}) {
+export function chunks(text, { first = 60, growth = 1.6, max = 260, normalize: speakable = normalize } = {}) {
   /** @type {string[]} */
   const out = [];
   let cap = first;
-  for (const s of sentences(normalize(text))) {
+  for (const s of sentences(speakable(text))) {
     let rest = s;
     while (rest.length > cap) {
-      const clauses = [...rest.matchAll(/[,;:](?= )| —(?= )/g)].map((m) => m.index + m[0].length).filter((i) => i >= 8 && i < rest.length - 1);
+      // Clause marks: Latin ones before a space; Urdu's, and CJK's, which no space follows.
+      const clauses = [...rest.matchAll(/[,;:](?= )| —(?= )|[،؛，、；：]/g)].map((m) => m.index + m[0].length).filter((i) => i >= 8 && i < rest.length - 1);
       const inside = clauses.filter((i) => i <= cap).at(-1);
       const after = clauses.find((i) => i > cap && i <= max);
       let cut = inside ?? after ?? -1;

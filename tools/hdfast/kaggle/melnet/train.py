@@ -17,7 +17,7 @@
 #   F0      1+1  log pitch and a voiced flag (linear)
 #   energy  1    Kokoro's N curve (linear)
 #   style   256  the voice's whole style vector, also through adaptive layer norms
-import glob, json, math, os, random, subprocess, sys, threading, time, types, wave
+import collections, glob, json, math, os, random, subprocess, sys, threading, time, types, wave
 
 HOURS = float(os.environ.get('HDFAST_HOURS', '4'))
 SMOKE = HOURS < 1
@@ -129,6 +129,8 @@ def logmel(y):  # y [B, samples] → [B, 100, frames]
 # ─── Data ───────────────────────────────────────────────────────────────────
 shards = sorted(glob.glob('/kaggle/input/**/teacher/shard_*.npz', recursive=True))
 assert shards, 'no teacher shards found'
+# English and the other languages together are 12 GB: each worker holds its own half.
+shards = shards[rank::world]
 data = []
 for path in shards:
     z = np.load(path)
@@ -259,7 +261,14 @@ first_step = step
 total_steps_guess = int(HOURS * 3600 * 3.9)
 sched = lambda s: min(1.0, (s - first_step + 1) / 1000) * (0.1 + 0.9 * 0.5 * (1 + math.cos(math.pi * min(1.0, (s - first_step) / max(1, total_steps_guess)))))
 
-test = [json.loads(l) for l in open(glob.glob('/kaggle/input/**/test.jsonl', recursive=True)[0])][:6]
+# Listening samples: three English sentences and one in each other language the teacher data has.
+test = []
+for path in sorted(glob.glob('/kaggle/input/**/test.jsonl', recursive=True)):
+    rows = [json.loads(l) for l in open(path, encoding='utf-8')]
+    seen = collections.Counter()
+    for r in rows:
+        lang = r.get('lang', 'a')
+        if seen[lang] < (3 if lang == 'a' else 1): test.append(r); seen[lang] += 1
 @torch.no_grad()
 def evaluate(final=False):
     if not main: return 0.0

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MODELS, VOICES, encodeWav, estimatePitch, matchPitch } from '../src/index.js';
+import { LANGUAGES, MODELS, VOICES, encodeWav, estimatePitch, matchPitch } from '../src/index.js';
 import { SPEAKERS } from '../src/data/libritts-speakers.js';
 
 const swift = VOICES.filter((v) => v.model === 'swift');
@@ -14,8 +14,21 @@ test('every speaker in the fast model is in the library, once', () => {
   for (const i of indices) assert.ok(Number.isInteger(i) && i >= 0 && i < 904, `speaker ${i}`);
 });
 
+test('the HD voices in other languages are Kokoro\'s, Urdu read by the Hindi ones', () => {
+  const intl = hd.filter((v) => v.lang !== 'a' && v.lang !== 'b');
+  assert.equal(intl.length, 30);
+  for (const v of intl) {
+    assert.ok(LANGUAGES[v.lang], v.id);
+    assert.equal(v.mix.length, 1, v.id);
+    // Urdu has no embeddings of its own; every other voice is its own.
+    assert.equal(v.mix[0][0], v.lang === 'u' ? `h${v.id[1]}_${v.mix[0][0].slice(3)}` : v.id, v.id);
+    assert.ok(v.pitch > 80 && v.pitch < 400, `${v.id} ${v.pitch}`);
+  }
+  assert.deepEqual([...new Set(intl.map((v) => v.language))].sort(), ['Chinese', 'French', 'Hindi', 'Italian', 'Japanese', 'Portuguese', 'Spanish', 'Urdu']);
+});
+
 test('the HD voices are the 28 Kokoro originals plus blends of them', () => {
-  const originals = hd.filter((v) => v.kind === 'original');
+  const originals = hd.filter((v) => v.kind === 'original' && (v.lang === 'a' || v.lang === 'b'));
   assert.equal(originals.length, 28);
   for (const v of originals) {
     assert.deepEqual(v.mix, [[v.id, 1]]);

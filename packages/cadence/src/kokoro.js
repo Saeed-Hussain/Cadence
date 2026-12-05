@@ -25,7 +25,7 @@ export const SAMPLE_RATE = 24000;
 const VOICE_URL = (name) => `https://huggingface.co/${MODEL_ID}/resolve/main/voices/${name}.bin`;
 const STYLE = 256;
 
-/** @typedef {{lang: 'a' | 'b', mix: [string, number][]}} VoiceSpec */
+/** @typedef {{lang: import('./lang.js').Lang, mix: [string, number][]}} VoiceSpec */
 
 /** @type {Map<string, Promise<Float32Array>>} */
 const base = new Map();
@@ -112,9 +112,11 @@ export function embedding(spec) {
  * @typedef {Record<'asr' | 'f0' | 'n' | 'style', import('onnxruntime-web').Tensor>} BackInputs
  * @param {{ort: typeof import('onnxruntime-web'), model?: Uint8Array,
  *   fast?: {front: Uint8Array, back: Uint8Array | ((inputs: BackInputs) => Promise<Float32Array>)},
+ *   intl?: () => Promise<{phonemes: (text: string, lang: import('./lang.js').Lang) => Promise<string>}>,
  *   sessionOptions?: import('onnxruntime-web').InferenceSession.SessionOptions}} options
+ *   intl: the G2P for languages besides English (lang.js), loaded when one is first spoken
  */
-export async function loadKokoro({ ort, model, fast, sessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' } }) {
+export async function loadKokoro({ ort, model, fast, intl, sessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' } }) {
   const create = (/** @type {Uint8Array} */ m) => ort.InferenceSession.create(m, sessionOptions);
   const local = fast && !(typeof fast.back === 'function');
   const [sessions] = await Promise.all([
@@ -171,13 +173,18 @@ export async function loadKokoro({ ort, model, fast, sessionOptions = { executio
      * @param {string} piece @param {VoiceSpec} voice @param {number} speed
      */
     async piece(piece, voice, speed) {
-      return trim(await speak(kokoroPhonemes(piece, voice.lang), voice, speed), piece, speed);
+      const english = voice.lang === 'a' || voice.lang === 'b';
+      if (!english && !intl) throw new Error(`No G2P for ${voice.lang}: this build speaks English only`);
+      const phonemes = english ? kokoroPhonemes(piece, voice.lang) : await (await /** @type {NonNullable<typeof intl>} */ (intl)()).phonemes(piece, voice.lang);
+      return trim(await speak(phonemes, voice, speed), piece, speed);
     },
   };
 }
 
 /** Silence after a piece, by how it ends, in seconds: the same breaths as Swift's. */
 const PAUSE = { '.': 0.28, '!': 0.32, '?': 0.34, ',': 0.14, ';': 0.18, ':': 0.18, '—': 0.14 };
+/** Other scripts' marks, as the ones above. */
+const AS = { '।': '.', '॥': '.', '۔': '.', '。': '.', '؟': '?', '？': '?', '！': '!', '،': ',', '，': ',', '、': ',', '؛': ';', '；': ';', '：': ':' };
 
 /**
  * Kokoro pads each piece with uneven silence at both ends. Cut it to the
@@ -196,7 +203,8 @@ function trim(a, piece, speed) {
   // The last sound fades below the floor: keep its tail.
   const fade = Math.round(SAMPLE_RATE * 0.05);
   const voice = a.subarray(Math.max(0, s - lead), Math.min(a.length, e + fade));
-  const end = /** @type {keyof typeof PAUSE} */ (piece.replace(/["')]]+$/, '').slice(-1));
+  const last = piece.replace(/["')\]」』）]+$/, '').slice(-1);
+  const end = /** @type {keyof typeof PAUSE} */ (AS[/** @type {keyof typeof AS} */ (last)] ?? last);
   const out = new Float32Array(voice.length + Math.round((SAMPLE_RATE * (PAUSE[end] ?? 0.02)) / speed));
   out.set(voice);
   return out;
